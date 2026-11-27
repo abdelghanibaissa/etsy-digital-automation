@@ -47,6 +47,11 @@
           <span class="nav-label">Review &amp; Etsy</span>
           <span class="nav-count" id="nav-run-count">0</span>
         </button>
+        <button class="nav-item" data-view="stats">
+          <span class="nav-idx">04</span>
+          <span class="nav-label">Shop Stats</span>
+          <span class="nav-count" id="nav-stat-count">0</span>
+        </button>
       </nav>
 
       <div class="rail-spacer"></div>
@@ -77,6 +82,7 @@
           <span>Canva API</span>
           <span class="dot-label" id="status-canva"><i class="dot muted"></i>Dry-Run</span>
         </div>
+        <button class="btn-link" id="btn-open-brand">Shop Brand Kit →</button>
         <button class="btn-link" id="btn-open-models">OpenRouter Key &amp; Models →</button>
         <button class="btn-link" id="btn-etsy-connect">Etsy OAuth Setup →</button>
         <button class="btn-link" id="btn-quit-app" style="color:var(--muted);margin-top:8px">Quit Atelier</button>
@@ -447,7 +453,120 @@
           </div>
         </div>
       </section>
+
+      <!-- VIEW 04: SHOP STATS & FEEDBACK LOOP -->
+      <section class="view" id="view-stats">
+        <header class="view-header">
+          <div>
+            <div class="eyebrow">04 / Live Performance Loop</div>
+            <h1>Shop Stats</h1>
+            <p class="lead">Log or import real Etsy views, favorites, and orders. Winning listings automatically guide DeepSeek's next niche ideas.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn-secondary" id="btn-toggle-stats-csv" type="button">Import Etsy Stats CSV</button>
+            <button class="btn-ghost" id="btn-clear-stats" type="button">Clear All</button>
+          </div>
+        </header>
+
+        <div class="fc-grid" id="stats-kpi-strip" style="margin-bottom:20px"></div>
+
+        <!-- Quick Manual Stat Entry -->
+        <form class="research-bar" id="form-add-stat">
+          <div class="field grow">
+            <label for="st-title">Listing Title</label>
+            <input id="st-title" type="text" placeholder="e.g., Salon Booth Renter Bookkeeping Spreadsheet" required />
+          </div>
+          <div class="field" style="width:105px">
+            <label for="st-views">Views</label>
+            <input id="st-views" type="number" min="0" value="0" required />
+          </div>
+          <div class="field" style="width:105px">
+            <label for="st-favs">Favorites</label>
+            <input id="st-favs" type="number" min="0" value="0" required />
+          </div>
+          <div class="field" style="width:100px">
+            <label for="st-orders">Orders</label>
+            <input id="st-orders" type="number" min="0" value="0" required />
+          </div>
+          <div class="field" style="width:120px">
+            <label for="st-rev">Revenue ($)</label>
+            <input id="st-rev" type="number" step="0.01" min="0" value="0" required />
+          </div>
+          <button type="submit" class="btn-primary">Save Stats</button>
+        </form>
+
+        <!-- Collapsible Etsy Stats CSV Importer -->
+        <div class="drawer hidden" id="stats-csv-drawer">
+          <div class="drawer-head">
+            <div>
+              <strong>Import Etsy Stats CSV</strong>
+              <span class="muted-inline">Headers: Title, Views, Visits, Favorites, Orders, Revenue</span>
+            </div>
+            <button class="btn-ghost" id="btn-close-stats-csv" type="button">Close</button>
+          </div>
+          <textarea id="stats-csv-input" rows="5" placeholder="Title,Views,Visits,Favorites,Orders,Revenue&#10;Salon Booth Renter Bookkeeping Spreadsheet,210,145,19,5,82.50&#10;Pet Sitter Client Intake Form Printable,92,64,7,1,9.50"></textarea>
+          <div class="drawer-foot">
+            <button class="btn-primary" id="btn-submit-stats-csv" type="button">Import Stats</button>
+          </div>
+        </div>
+
+        <div class="ledger-table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Listing</th>
+                <th class="num">Views</th>
+                <th class="num">Favorites</th>
+                <th class="num">Orders</th>
+                <th class="num">Conv %</th>
+                <th class="num">Net Profit</th>
+                <th>Diagnosis</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="stats-tbody"></tbody>
+          </table>
+        </div>
+      </section>
     </main>
+  </div>
+
+  <!-- Shop Brand Kit Modal -->
+  <div class="modal-backdrop hidden" id="brand-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Shop Brand Kit &amp; Coupon</h2>
+        <button class="btn-ghost" id="btn-close-brand" type="button">Close</button>
+      </div>
+      <p class="lead">Stamped automatically onto every generated PDF footer, Thank-You/Review card, Canva Access PDF, and Pinterest Pin.</p>
+      <form id="form-brand" class="listing-form" style="margin-top:14px">
+        <div class="field">
+          <label for="cfg-shop-name">Etsy Shop Name</label>
+          <input id="cfg-shop-name" type="text" placeholder="e.g., Nordik Paper Studio" required />
+        </div>
+        <div class="field">
+          <label for="cfg-shop-tagline">Brand Tagline</label>
+          <input id="cfg-shop-tagline" type="text" placeholder="Independent Digital Stationery &amp; Templates" />
+        </div>
+        <div class="form-row-two">
+          <div class="field">
+            <label for="cfg-shop-coupon">Repeat-Buyer Coupon Code</label>
+            <input id="cfg-shop-coupon" type="text" placeholder="THANKYOU15" />
+          </div>
+          <div class="field">
+            <label for="cfg-shop-url">Etsy Shop URL</label>
+            <input id="cfg-shop-url" type="text" placeholder="etsy.com/shop/yourshop" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="cfg-shop-email">Support Email (optional)</label>
+          <input id="cfg-shop-email" type="text" placeholder="hello@yourstudio.com" />
+        </div>
+        <div class="drawer-foot">
+          <button type="submit" class="btn-primary">Save Shop Brand Kit</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- DeepSeek Expected Sales Forecast Modal -->

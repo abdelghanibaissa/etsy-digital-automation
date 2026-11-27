@@ -1,6 +1,7 @@
 const state = {
   niches: [],
   runs: [],
+  stats: [],
   nicheFilter: 'all',
   activeRunId: null,
   workbenchRun: null,
@@ -72,14 +73,16 @@ function escapeHtml(str) {
 
 /* ---------- Boot & Health ---------- */
 async function refreshAll() {
-  const [health, nicheRes, runRes] = await Promise.all([
+  const [health, nicheRes, runRes, statRes] = await Promise.all([
     api('/api/health'),
     api('/api/niches'),
     api('/api/runs'),
+    api('/api/stats').catch(() => ({ stats: [] })),
   ]);
 
   $('nav-niche-count').textContent = health.niche_count;
   $('nav-run-count').textContent = health.run_count;
+  if ($('nav-stat-count')) $('nav-stat-count').textContent = (statRes.stats || []).length;
 
   $('status-etsy').innerHTML = health.etsy_configured
     ? '<i class="dot ok"></i>Connected'
@@ -99,10 +102,12 @@ async function refreshAll() {
 
   state.niches = nicheRes.niches || [];
   state.runs = runRes.runs || [];
+  state.stats = statRes.stats || [];
 
   renderNiches();
   populateWorkbenchSelect();
   renderQueue();
+  renderStats();
 
   if (!state.activeRunId && state.runs.length > 0) {
     selectRunInReview(state.runs[0].run_id);
@@ -638,6 +643,74 @@ function showForecastModal(niche, fc) {
   $('forecast-modal').classList.remove('hidden');
 }
 
+/* ---------- 04 / Shop Stats & Feedback Loop ---------- */
+function renderStats() {
+  const tbody = $('stats-tbody');
+  const kpi = $('stats-kpi-strip');
+  if (!tbody || !kpi) return;
+
+  const list = state.stats || [];
+  if ($('nav-stat-count')) $('nav-stat-count').textContent = list.length;
+
+  const totViews = list.reduce((s, r) => s + Number(r.views || 0), 0);
+  const totOrders = list.reduce((s, r) => s + Number(r.orders || 0), 0);
+  const totNet = list.reduce((s, r) => s + Number(r.net_profit_usd || 0), 0);
+  const avgConv = totViews > 0 ? ((totOrders / totViews) * 100).toFixed(2) : '0.00';
+
+  kpi.innerHTML = `
+    <div class="fc-stat">
+      <div class="fc-stat-label">Tracked Listings</div>
+      <div class="fc-stat-val">${list.length}</div>
+      <div class="fc-stat-sub">${totViews.toLocaleString()} total views</div>
+    </div>
+    <div class="fc-stat">
+      <div class="fc-stat-label">Total Orders</div>
+      <div class="fc-stat-val">${totOrders}</div>
+      <div class="fc-stat-sub">${avgConv}% avg conversion</div>
+    </div>
+    <div class="fc-stat">
+      <div class="fc-stat-label">Est. Net Profit</div>
+      <div class="fc-stat-val">$${totNet.toFixed(2)}</div>
+      <div class="fc-stat-sub">${totOrders > 0 ? 'Feeding winners into DeepSeek' : 'Log first sales to train DeepSeek'}</div>
+    </div>
+  `;
+
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:32px">No shop stats logged yet. Enter weekly Etsy views/orders above or import your Etsy Shop Stats CSV.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list
+    .map(
+      (s) => `
+      <tr>
+        <td><div class="niche-title">${escapeHtml(s.title)}</div></td>
+        <td class="num">${Number(s.views).toLocaleString()}</td>
+        <td class="num">${Number(s.favorites).toLocaleString()} <span class="mono-meta">(${s.fav_rate_pct}%)</span></td>
+        <td class="num">${Number(s.orders)}</td>
+        <td class="num">${Number(s.conversion_pct).toFixed(2)}%</td>
+        <td class="num">$${Number(s.net_profit_usd).toFixed(2)}</td>
+        <td><span class="fit-pill ${escapeHtml(s.diagnosis_cls || 'medium')}">${escapeHtml(s.diagnosis)}</span></td>
+        <td><button class="btn-table-danger" data-delete-stat="${escapeHtml(s.id)}" title="Delete stat row" aria-label="Delete stat row">×</button></td>
+      </tr>
+    `
+    )
+    .join('');
+
+  tbody.querySelectorAll('[data-delete-stat]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api(`/api/stats/${encodeURIComponent(btn.dataset.deleteStat)}`, { method: 'DELETE' });
+        state.stats = res.stats || [];
+        renderStats();
+        showToast('Removed stat row.');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+}
+
 function updateMarginHint() {
   const price = parseFloat($('ed-price')?.value || '0');
   const el = $('ed-margin-hint');
@@ -1093,6 +1166,92 @@ function bindEvents() {
 
   $('btn-ai-mockup').addEventListener('click', () => runImageGen('mockup', $('btn-ai-mockup'), 'AI Room Mockup'));
   $('btn-ai-art').addEventListener('click', () => runImageGen('illustration', $('btn-ai-art'), 'AI Artwork'));
+
+  $('btn-open-brand').addEventListener('click', async () => {
+    const info = await api('/api/settings/brand');
+    const b = info.brand || {};
+    $('cfg-shop-name').value = b.shop_name || '';
+    $('cfg-shop-tagline').value = b.shop_tagline || '';
+    $('cfg-shop-url').value = b.shop_url || '';
+    $('cfg-shop-email').value = b.shop_email || '';
+    $('cfg-shop-coupon').value = b.shop_coupon || 'THANKYOU15';
+    $('brand-modal').classList.remove('hidden');
+  });
+  $('btn-close-brand').addEventListener('click', () => $('brand-modal').classList.add('hidden'));
+
+  $('form-brand').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/settings/brand', {
+        method: 'POST',
+        body: JSON.stringify({
+          SHOP_NAME: $('cfg-shop-name').value,
+          SHOP_TAGLINE: $('cfg-shop-tagline').value,
+          SHOP_URL: $('cfg-shop-url').value,
+          SHOP_EMAIL: $('cfg-shop-email').value,
+          SHOP_COUPON: $('cfg-shop-coupon').value,
+        }),
+      });
+      $('brand-modal').classList.add('hidden');
+      showToast('Shop Brand Kit saved — future PDFs, Canva Access sheets & Pins will use your brand.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('form-add-stat').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/stats', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: $('st-title').value,
+          views: parseInt($('st-views').value, 10) || 0,
+          favorites: parseInt($('st-favs').value, 10) || 0,
+          orders: parseInt($('st-orders').value, 10) || 0,
+          revenue_usd: parseFloat($('st-rev').value) || 0,
+        }),
+      });
+      state.stats = res.stats || [];
+      $('st-title').value = '';
+      renderStats();
+      showToast(`Saved stats — diagnosis: ${res.record.diagnosis}`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('btn-toggle-stats-csv').addEventListener('click', () => $('stats-csv-drawer').classList.toggle('hidden'));
+  $('btn-close-stats-csv').addEventListener('click', () => $('stats-csv-drawer').classList.add('hidden'));
+  $('btn-submit-stats-csv').addEventListener('click', async () => {
+    const csv_text = $('stats-csv-input').value.trim();
+    if (!csv_text) return;
+    try {
+      const res = await api('/api/stats/import-csv', {
+        method: 'POST',
+        body: JSON.stringify({ csv_text }),
+      });
+      state.stats = res.stats || [];
+      $('stats-csv-drawer').classList.add('hidden');
+      renderStats();
+      showToast(`Imported ${res.imported_count} listing stat rows.`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('btn-clear-stats').addEventListener('click', async () => {
+    if (state.stats.length === 0) return;
+    if (!window.confirm(`Delete all ${state.stats.length} shop stat records?`)) return;
+    try {
+      await api('/api/stats', { method: 'DELETE' });
+      state.stats = [];
+      renderStats();
+      showToast('Cleared all shop stats.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 
   $('btn-open-models').addEventListener('click', async () => {
     const info = await api('/api/settings/models');

@@ -84,6 +84,16 @@ PALETTES: dict[str, dict[str, str]] = {
 }
 
 
+def get_brand_kit() -> dict[str, str]:
+    return {
+        "shop_name": os.getenv("SHOP_NAME", "").strip() or "Atelier Press Studio",
+        "shop_tagline": os.getenv("SHOP_TAGLINE", "").strip() or "Independent Digital Stationery & Templates",
+        "shop_url": os.getenv("SHOP_URL", "").strip() or "etsy.com/shop/yourshop",
+        "shop_email": os.getenv("SHOP_EMAIL", "").strip() or "Message us anytime on Etsy",
+        "shop_coupon": os.getenv("SHOP_COUPON", "").strip() or "THANKYOU15",
+    }
+
+
 # ---------- Thin-Stroke Editorial SVG Niche Icons ----------
 def _niche_svg_icon(keyword: str, color: str) -> str:
     kw = keyword.lower()
@@ -473,6 +483,10 @@ def _render_editorial_print_html(
     brief: dict[str, Any], blueprint: dict[str, Any], size_name: str
 ) -> str:
     pal = PALETTES.get(brief["palette"], PALETTES["warm_linen"])
+    brand = get_brand_kit()
+    shop_name = html_esc(brand["shop_name"])
+    shop_url = html_esc(brand["shop_url"])
+    shop_coupon = html_esc(brand["shop_coupon"])
     css_page = "8.5in 11in" if size_name == "us_letter" else "210mm 297mm"
     size_label = "US LETTER · 8.5 × 11 IN" if size_name == "us_letter" else "ISO A4 · 210 × 297 MM"
     icon_svg = _niche_svg_icon(f"{brief['title_concept']} {brief['product_type']}", pal["accent"])
@@ -535,10 +549,10 @@ def _render_editorial_print_html(
                   <tr><td>Q4 (Sep–Dec)</td><td>Jan 15</td><td></td><td></td><td></td></tr>
                 </tbody></table>
                 <div class="thankyou">
-                  <strong>Thank you for supporting an independent studio.</strong> If this workbook saves you hours this tax season, a quick Etsy review helps small creators enormously — and message us anytime if you want help customizing a category.
+                  <strong>Thank you for supporting {shop_name}.</strong> Enjoy 15% off your next download with code <strong>{shop_coupon}</strong> at {shop_url}. If this workbook saves you hours, a quick Etsy review means the world to an independent studio.
                 </div>
               </div>
-              <footer><span>{edition}  ·  {size_label}</span><span>QUARTERLY TAX PREP BONUS</span></footer>
+              <footer><span>{shop_name}  ·  {edition}  ·  {size_label}</span><span>QUARTERLY TAX PREP BONUS</span></footer>
             </section>"""
         )
     else:
@@ -580,7 +594,7 @@ def _render_editorial_print_html(
                     <div class="title-row">{icon_svg}<h1>{ptitle}</h1></div>
                   </div>
                   <div class="body">{"".join(blocks_html)}</div>
-                  <footer><span>{html_esc(brief['title_concept'])}  ·  {size_label}</span><span>PAGE 0{idx}</span></footer>
+                  <footer><span>{shop_name}  ·  {html_esc(brief['title_concept'])}  ·  {size_label}</span><span>CODE {shop_coupon} · PAGE 0{idx}</span></footer>
                 </section>"""
             )
 
@@ -1027,6 +1041,7 @@ def _render_spreadsheet_guide_pdf(
 def render_canva_access_pdf(brief: dict[str, Any], canva_url: str) -> bytes:
     w, h = 612.0, 792.0
     pal = PALETTES.get(brief["palette"], PALETTES["warm_linen"])
+    brand = get_brand_kit()
     pr, pg, pb = _hex_to_rgb(pal["paper"])
     ir, ig, ib = _hex_to_rgb(pal["ink"])
     mr, mg, mb = _hex_to_rgb(pal["muted"])
@@ -1036,6 +1051,9 @@ def render_canva_access_pdf(brief: dict[str, Any], canva_url: str) -> bytes:
     m = 56.0
     title = _pdf_esc(brief["title_concept"])
     edition = _pdf_esc(brief["edition_code"])
+    shop_name = _pdf_esc(brand["shop_name"])
+    shop_coupon = _pdf_esc(brand["shop_coupon"])
+    shop_url = _pdf_esc(brand["shop_url"])
     target_url = canva_url.strip() or "https://www.canva.com/"
     bx1, by1, bx2, by2 = 156.0, 356.0, 456.0, 412.0
 
@@ -1043,7 +1061,7 @@ def render_canva_access_pdf(brief: dict[str, Any], canva_url: str) -> bytes:
         f"{pr:.3f} {pg:.3f} {pb:.3f} rg 0 0 {w:.2f} {h:.2f} re f",
         f"1 1 1 rg {m:.2f} {m:.2f} {w - m*2:.2f} {h - m*2:.2f} re f",
         f"{rr:.3f} {rg:.3f} {rb:.3f} RG 1.0 w {m:.2f} {m:.2f} {w - m*2:.2f} {h - m*2:.2f} re S",
-        f"BT /F2 9 Tf {ar:.3f} {ag:.3f} {ab:.3f} rg 192 672 Td (THANK YOU FOR YOUR PURCHASE  /  {edition}) Tj ET",
+        f"BT /F2 9 Tf {ar:.3f} {ag:.3f} {ab:.3f} rg 94 672 Td ({shop_name.upper()}  /  THANK YOU  /  {edition}) Tj ET",
         f"BT /F3 26 Tf {ir:.3f} {ig:.3f} {ib:.3f} rg 94 616 Td ({title[:38]}) Tj ET",
         f"BT /F1 11 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 584 Td (Your editable Canva template is ready. Customize fonts, colors, and text free in Canva.) Tj ET",
         f"{rr:.3f} {rg:.3f} {rb:.3f} RG 0.6 w 94 552 m 518 552 l S",
@@ -1055,10 +1073,10 @@ def render_canva_access_pdf(brief: dict[str, Any], canva_url: str) -> bytes:
         f"BT /F2 12 Tf 1 1 1 rg 202 379 Td (OPEN TEMPLATE IN CANVA ->) Tj ET",
         f"BT /F4 8 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 316 Td (Direct link: {_pdf_esc(target_url[:76])}) Tj ET",
         f"{rr:.3f} {rg:.3f} {rb:.3f} RG 0.6 w 94 282 m 518 282 l S",
-        f"BT /F2 9 Tf {ar:.3f} {ag:.3f} {ab:.3f} rg 94 252 Td (PRINTING TIPS FOR STUDIO QUALITY) Tj ET",
-        f"BT /F1 9.5 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 228 Td (- Download as PDF Print with CMYK or Best for Printing selected.) Tj ET",
-        f"BT /F1 9.5 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 208 Td (- Print on 110 lb / 300 gsm uncoated matte cardstock for archival warmth.) Tj ET",
-        f"BT /F1 9.5 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 188 Td (- Need help resizing? Message our Etsy shop anytime for quick support.) Tj ET",
+        f"BT /F2 9 Tf {ar:.3f} {ag:.3f} {ab:.3f} rg 94 252 Td (PRINTING TIPS & VIP REPEAT-BUYER CODE) Tj ET",
+        f"BT /F1 9.5 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 228 Td (- Download as PDF Print on 110 lb / 300 gsm uncoated matte cardstock for archival warmth.) Tj ET",
+        f"BT /F1 9.5 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 206 Td (- Enjoy 15% off your next template at {shop_url} with code: {shop_coupon}) Tj ET",
+        f"BT /F1 9.5 Tf {mr:.3f} {mg:.3f} {mb:.3f} rg 94 184 Td (- Questions or custom sizing? Message {shop_name} on Etsy anytime.) Tj ET",
     ]
     return _assemble_pdf(["\n".join(lines) + "\n"], w, h, page_links={0: [(bx1, by1, bx2, by2, target_url)]})
 
@@ -1651,6 +1669,7 @@ def _svg_pinterest_pin(brief: dict[str, Any], blueprint: dict[str, Any], pal: di
     c2 = html_esc(str(callouts[1] if len(callouts) > 1 else "Print at Home or Use Digitally")[:42])
     c3 = html_esc(str(callouts[2] if len(callouts) > 2 else "US Letter & ISO A4 Included")[:42])
     edition = html_esc(brief["edition_code"])
+    brand_label = html_esc(get_brand_kit()["shop_name"].upper()[:28])
 
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1500">
 <defs><filter id="psh" x="-12%" y="-12%" width="130%" height="130%"><feDropShadow dx="0" dy="20" stdDeviation="22" flood-color="#1A1815" flood-opacity="0.18"/></filter></defs>
@@ -1674,7 +1693,7 @@ def _svg_pinterest_pin(brief: dict[str, Any], blueprint: dict[str, Any], pal: di
 </g>
 <rect x="210" y="1175" width="580" height="76" rx="3" fill="{pal['ink']}"/>
 <text x="500" y="1222" text-anchor="middle" font-family="DM Sans,Arial,sans-serif" font-size="20" font-weight="700" letter-spacing="3" fill="#FFF">TAP TO SHOP ON ETSY  →</text>
-<text x="500" y="1310" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="16" letter-spacing="2" fill="{pal['muted']}">SAVE THIS PIN FOR LATER  ·  INSTANT DOWNLOAD</text></svg>'''
+<text x="500" y="1310" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="15" letter-spacing="2" fill="{pal['muted']}">{brand_label}  ·  SAVE THIS PIN FOR LATER</text></svg>'''
 
 
 def build_pinterest_copy(brief: dict[str, Any], tags: list[str]) -> dict[str, str]:

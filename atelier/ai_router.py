@@ -104,6 +104,7 @@ def brainstorm_niches_with_openrouter(
     product_type: str | None = None,
     count: int = 5,
     new_shop_mode: bool = True,
+    shop_winners: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
     model = os.getenv("OPENROUTER_NICHE_MODEL", DEFAULT_MODELS["niche_model"])
     format_hint = (
@@ -111,6 +112,17 @@ def brainstorm_niches_with_openrouter(
         if product_type
         else "Mix across printable_planner, spreadsheet, canva_template, and wall_art (prioritizing utility templates)."
     )
+    winners_hint = ""
+    if shop_winners:
+        lines = [
+            f"  - '{w['title']}' ({w['orders']} orders, {w['views']} views, ${w['revenue_usd']:.2f} rev, {w['conversion_pct']}% conv)"
+            for w in shop_winners[:4]
+        ]
+        winners_hint = (
+            "\nREAL SHOP PERFORMANCE FEEDBACK (prioritize adjacent sub-niches & formats similar to what actually converts in this shop):\n"
+            + "\n".join(lines)
+            + "\n"
+        )
     new_shop_rules = (
         "\nCRITICAL NEW-SHOP (0-REVIEW) CONSTRAINTS:\n"
         "- The seller has 0 products and 0 reviews and CANNOT beat 10,000-review mega-shops.\n"
@@ -124,7 +136,7 @@ def brainstorm_niches_with_openrouter(
     system_prompt = (
         "You are an Etsy digital product market analyst. Return STRICT JSON only with top-level key `niches` "
         "(an array of objects). Avoid saturated generic phrases; propose specific, underserved, "
-        "high-buyer-intent sub-niches with realistic Etsy metrics." + new_shop_rules
+        "high-buyer-intent sub-niches with realistic Etsy metrics." + new_shop_rules + winners_hint
     )
     user_prompt = (
         f"Generate {count} profitable Etsy digital product niche ideas around theme: '{topic}'. {format_hint}\n"

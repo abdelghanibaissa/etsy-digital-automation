@@ -237,10 +237,13 @@ class Store:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._db: dict[str, list[dict[str, Any]]] = {"niches": [], "runs": []}
+        self._db: dict[str, list[dict[str, Any]]] = {"niches": [], "runs": [], "stats": []}
         if DB_PATH.exists():
             try:
-                self._db = json.loads(DB_PATH.read_text(encoding="utf-8"))
+                loaded = json.loads(DB_PATH.read_text(encoding="utf-8"))
+                self._db["niches"] = loaded.get("niches", [])
+                self._db["runs"] = loaded.get("runs", [])
+                self._db["stats"] = loaded.get("stats", [])
             except Exception:
                 pass
         if not self._db.get("niches"):
@@ -327,6 +330,37 @@ class Store:
                 run["updated_at"] = now_iso()
                 self._save()
             return run
+
+    def list_stats(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return sorted(self._db.get("stats", []), key=lambda s: (s.get("revenue_usd", 0), s.get("views", 0)), reverse=True)
+
+    def upsert_stats(self, incoming: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        with self._lock:
+            stats = self._db.setdefault("stats", [])
+            for item in incoming:
+                idx = next((i for i, s in enumerate(stats) if s["title"].lower() == item["title"].lower()), None)
+                if idx is not None:
+                    stats[idx] = item
+                else:
+                    stats.append(item)
+            self._save()
+            return self.list_stats()
+
+    def delete_stat(self, stat_id: str) -> tuple[bool, list[dict[str, Any]]]:
+        with self._lock:
+            before = len(self._db.get("stats", []))
+            self._db["stats"] = [s for s in self._db.get("stats", []) if s["id"] != stat_id]
+            removed = len(self._db["stats"]) < before
+            if removed:
+                self._save()
+            return removed, self.list_stats()
+
+    def clear_stats(self) -> list[dict[str, Any]]:
+        with self._lock:
+            self._db["stats"] = []
+            self._save()
+            return []
 
 
 def research_live_keyword(keyword: str, product_type_override: str | None) -> dict[str, Any]:
@@ -892,14 +926,16 @@ def generate_run(store: Store, payload: dict[str, Any]) -> dict[str, Any]:
         if len(tags) == 13:
             break
 
+    brand = product_engine.get_brand_kit()
     dims_bullets = "\n".join(f"  • {d}" for d in brief["dimensions"])
     sections_bullets = "\n".join(f"  • {s}" for s in sections)
     desc = (
-        f"{title_concept} — {brief['subtitle']}\nEdition {edition_code} · Designed for {brief['target_audience']}\n\n"
+        f"{title_concept} — {brief['subtitle']}\nEdition {edition_code} · By {brand['shop_name']} · Designed for {brief['target_audience']}\n\n"
         f"WHAT YOU RECEIVE\n{dims_bullets}\n\n"
         f"WHAT'S INSIDE THIS EDITION\n{sections_bullets}\n\n"
         "HOW INSTANT DOWNLOAD WORKS\n1. Complete checkout on Etsy.\n2. Download immediately under You -> Purchases & Reviews.\n"
         "3. Print at 100% scale or open directly in Excel / Google Sheets / Canva.\n\n"
+        f"REPEAT-BUYER PERK\n  • Save 15% on your next download at {brand['shop_url']} with code {brand['shop_coupon']}.\n\n"
         "PRODUCTION NOTE\n  • Layout architecture assisted with studio tools and reviewed for print & formula accuracy."
     )
 
@@ -1090,15 +1126,144 @@ def forecast_niche_sales(niche: dict[str, Any], new_shop_mode: bool = True) -> d
     }
 
 
+def _post_multipart_file(
+    url: str,
+    headers: dict[str, str],
+    field_name: str,
+    file_path: Path,
+    extra_fields: dict[str, str] | None = None,
+    timeout: int = 40,
+) -> dict[str, Any]:
+    """Pure-stdlib multipart/form-data file uploader for Etsy Open API v3 images & digital files."""
+    boundary = f"----AtelierBoundary{uuid.uuid4().hex}"
+    body = bytearray()
+    for k, v in (extra_fields or {}).items():
+        body.extend(f"--{boundary}\r\n".encode("utf-8"))
+        body.extend(f'Content-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8"))
+
+    mime = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+    body.extend(f"--{boundary}\r\n".encode("utf-8"))
+    body.extend(
+        f'Content-Disposition: form-data; name="{field_name}"; filename="{file_path.name}"\r\n'
+        f"Content-Type: {mime}\r\n\r\n".encode("utf-8")
+    )
+    body.extend(file_path.read_bytes())
+    body.extend(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+
+    req_headers = {**headers, "Content-Type": f"multipart/form-data; boundary={boundary}"}
+    req = urllib.request.Request(url, data=bytes(body), method="POST", headers=req_headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def build_stat_record(
+    title: str, views: int, favorites: int, orders: int, revenue_usd: float, visits: int | None = None
+) -> dict[str, Any]:
+    views = max(0, int(views))
+    visits = max(0, int(visits)) if visits is not None else views
+    favorites = max(0, int(favorites))
+    orders = max(0, int(orders))
+    revenue_usd = round(max(0.0, float(revenue_usd)), 2)
+
+    denom = max(1, visits)
+    conv_pct = round((orders / denom) * 100.0, 2) if visits > 0 else 0.0
+    fav_pct = round((favorites / denom) * 100.0, 2) if visits > 0 else 0.0
+    net_usd = round(max(0.0, revenue_usd - (revenue_usd * 0.095 + orders * 0.45)), 2)
+
+    if views < 40 and orders == 0:
+        diag, diag_cls = "Indexing — Give 14 Days", "medium"
+    elif orders >= 3 and conv_pct >= 2.0:
+        diag, diag_cls = "Winner — Scale Similar", "strong"
+    elif views >= 60 and orders == 0 and fav_pct < 2.0:
+        diag, diag_cls = "Fix Thumbnail #1 / SEO", "crowded"
+    elif views >= 40 and orders == 0:
+        diag, diag_cls = "Fix Inside-Look / Price", "medium"
+    else:
+        diag, diag_cls = "Traction — Optimize Copy", "strong"
+
+    return {
+        "id": uuid.uuid4().hex[:8],
+        "title": title.strip(),
+        "views": views,
+        "visits": visits,
+        "favorites": favorites,
+        "orders": orders,
+        "revenue_usd": revenue_usd,
+        "net_profit_usd": net_usd,
+        "conversion_pct": conv_pct,
+        "fav_rate_pct": fav_pct,
+        "diagnosis": diag,
+        "diagnosis_cls": diag_cls,
+        "updated_at": now_iso(),
+    }
+
+
+def import_stats_csv(csv_text: str) -> list[dict[str, Any]]:
+    reader = csv.reader(io.StringIO(csv_text.strip()))
+    rows = list(reader)
+    if len(rows) < 2:
+        raise ValueError("Stats CSV needs a header row and at least one listing row.")
+    headers = [h.strip().lower() for h in rows[0]]
+
+    def find_col(names: tuple[str, ...]) -> int | None:
+        for i, h in enumerate(headers):
+            if any(n in h for n in names):
+                return i
+        return None
+
+    t_col = find_col(("title", "listing", "name", "product")) or 0
+    v_col = find_col(("view",))
+    vis_col = find_col(("visit", "click"))
+    f_col = find_col(("fav", "heart", "like"))
+    o_col = find_col(("order", "sale", "sold"))
+    r_col = find_col(("rev", "gross", "usd", "amount", "sales"))
+
+    def parse_i(row: list[str], idx: int | None) -> int:
+        if idx is None or idx >= len(row):
+            return 0
+        d = "".join(c for c in row[idx] if c.isdigit())
+        return int(d) if d else 0
+
+    def parse_f(row: list[str], idx: int | None) -> float:
+        if idx is None or idx >= len(row):
+            return 0.0
+        d = "".join(c for c in row[idx] if c.isdigit() or c == ".")
+        try:
+            return float(d)
+        except ValueError:
+            return 0.0
+
+    out = []
+    for row in rows[1:]:
+        if t_col >= len(row) or not row[t_col].strip():
+            continue
+        views = parse_i(row, v_col)
+        visits = parse_i(row, vis_col) if vis_col is not None else views
+        out.append(
+            build_stat_record(
+                title=row[t_col].strip(),
+                views=views,
+                visits=visits,
+                favorites=parse_i(row, f_col),
+                orders=parse_i(row, o_col),
+                revenue_usd=parse_f(row, r_col),
+            )
+        )
+    if not out:
+        raise ValueError("No valid listing stat rows found in CSV.")
+    return out
+
+
 def brainstorm_niches(
     topic: str,
     product_type: str | None,
     count: int = 5,
     new_shop_mode: bool = True,
+    shop_winners: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
     if os.getenv("OPENROUTER_API_KEY", "").strip():
         raw_items, used_model = ai_router.brainstorm_niches_with_openrouter(
-            topic, product_type, count, new_shop_mode=new_shop_mode
+            topic, product_type, count, new_shop_mode=new_shop_mode, shop_winners=shop_winners
         )
         ideas = []
         for item in raw_items:
@@ -1267,6 +1432,10 @@ def make_handler(store: Store, shutdown_event: threading.Event, fingerprint: str
                 return self._json(200, {"niches": store.list_niches()})
             if path == "/api/runs":
                 return self._json(200, {"runs": store.list_runs()})
+            if path == "/api/stats":
+                return self._json(200, {"stats": store.list_stats()})
+            if path == "/api/settings/brand":
+                return self._json(200, {"brand": product_engine.get_brand_kit()})
             if path == "/api/etsy/auth-url":
                 cid = os.getenv("ETSY_API_KEY") or "YOUR_ETSY_API_KEY"
                 redir = urllib.parse.quote(os.getenv("ETSY_REDIRECT_URI", "http://127.0.0.1:3456/api/etsy/callback"))
@@ -1293,9 +1462,34 @@ def make_handler(store: Store, shutdown_event: threading.Event, fingerprint: str
                     if not topic:
                         return self._json(400, {"error": "Enter a theme or niche topic to brainstorm."})
                     new_shop = bool(body.get("new_shop_mode", True))
-                    ideas, provider = brainstorm_niches(topic, body.get("product_type"), int(body.get("count", 5)), new_shop_mode=new_shop)
+                    winners = [s for s in store.list_stats() if s.get("orders", 0) > 0]
+                    ideas, provider = brainstorm_niches(
+                        topic, body.get("product_type"), int(body.get("count", 5)),
+                        new_shop_mode=new_shop, shop_winners=winners or None
+                    )
                     all_niches = store.upsert_niches(ideas)
-                    return self._json(200, {"provider": provider, "generated_count": len(ideas), "niches": all_niches})
+                    return self._json(200, {"provider": provider, "generated_count": len(ideas), "niches": all_niches, "used_shop_feedback": bool(winners)})
+                if path == "/api/settings/brand":
+                    allowed_brand = {"SHOP_NAME", "SHOP_TAGLINE", "SHOP_URL", "SHOP_EMAIL", "SHOP_COUPON"}
+                    updates = {k: str(v) for k, v in body.items() if k in allowed_brand and str(v).strip()}
+                    save_env_updates(updates)
+                    return self._json(200, {"saved": list(updates.keys()), "brand": product_engine.get_brand_kit()})
+                if path == "/api/stats":
+                    title = str(body.get("title", "")).strip()
+                    if not title:
+                        return self._json(400, {"error": "Listing title is required."})
+                    rec = build_stat_record(
+                        title=title,
+                        views=int(body.get("views", 0)),
+                        visits=int(body.get("visits", body.get("views", 0))),
+                        favorites=int(body.get("favorites", 0)),
+                        orders=int(body.get("orders", 0)),
+                        revenue_usd=float(body.get("revenue_usd", 0.0)),
+                    )
+                    return self._json(200, {"record": rec, "stats": store.upsert_stats([rec])})
+                if path == "/api/stats/import-csv":
+                    imported = import_stats_csv(str(body.get("csv_text", "")))
+                    return self._json(200, {"imported_count": len(imported), "stats": store.upsert_stats(imported)})
                 m_fc = re.match(r"^/api/niches/([^/]+)/forecast$", path)
                 if m_fc:
                     niche = store.get_niche(m_fc.group(1))
@@ -1406,18 +1600,80 @@ def make_handler(store: Store, shutdown_event: threading.Event, fingerprint: str
                             "tags": run["listing"]["tags"],
                             "state": "draft",
                         }
-                        endpoint = f"https://openapi.etsy.com/v3/application/shops/{shop_id or '<ETSY_SHOP_ID>'}/listings"
+                        # Collect Etsy-compatible listing photos (.png/.jpg, excluding vertical Pinterest pin) + customer ZIP
+                        photo_assets = [
+                            a for a in run.get("assets", [])
+                            if a.get("kind") == "mockup"
+                            and a.get("name", "").lower().endswith((".png", ".jpg", ".jpeg"))
+                            and "pinterest" not in a.get("name", "").lower()
+                        ][:10]
+                        zip_assets = [a for a in run.get("assets", []) if a.get("kind") == "bundle_zip"][:1]
+
+                        base_shop = f"https://openapi.etsy.com/v3/application/shops/{shop_id or '<ETSY_SHOP_ID>'}"
+                        endpoint = f"{base_shop}/listings"
                         if dry or not (api_key and shop_id and token):
-                            return self._json(200, {"outcome": {"mode": "dry_run", "endpoint": endpoint, "message": "Validated Etsy Open API v3 draft payload (dry-run).", "payload": payload}, "run": run})
-                        req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), method="POST", headers={"Content-Type": "application/json", "x-api-key": api_key, "Authorization": f"Bearer {token}"})
+                            return self._json(200, {
+                                "outcome": {
+                                    "mode": "dry_run",
+                                    "endpoint": endpoint,
+                                    "message": f"Validated 3-step Etsy draft push (listing + {len(photo_assets)} PNG photos + {len(zip_assets)} digital ZIP).",
+                                    "payload": payload,
+                                    "queued_images": [a["name"] for a in photo_assets],
+                                    "queued_digital_files": [a["name"] for a in zip_assets],
+                                },
+                                "run": run,
+                            })
+
+                        auth_headers = {"x-api-key": api_key, "Authorization": f"Bearer {token}"}
+                        req = urllib.request.Request(
+                            endpoint,
+                            data=json.dumps(payload).encode("utf-8"),
+                            method="POST",
+                            headers={"Content-Type": "application/json", **auth_headers},
+                        )
                         with urllib.request.urlopen(req, timeout=20) as resp:
                             res = json.loads(resp.read().decode("utf-8"))
                         lid = str(res.get("listing_id", ""))
+
+                        uploaded_images = []
+                        for rank, pa in enumerate(photo_assets, start=1):
+                            fpath = safe_output_path(pa["relative_path"])
+                            _post_multipart_file(
+                                f"{base_shop}/listings/{lid}/images",
+                                auth_headers,
+                                field_name="image",
+                                file_path=fpath,
+                                extra_fields={"rank": str(rank)},
+                            )
+                            uploaded_images.append(pa["name"])
+
+                        uploaded_files = []
+                        for za in zip_assets:
+                            zpath = safe_output_path(za["relative_path"])
+                            _post_multipart_file(
+                                f"{base_shop}/listings/{lid}/files",
+                                auth_headers,
+                                field_name="file",
+                                file_path=zpath,
+                                extra_fields={"name": za["name"], "rank": "1"},
+                            )
+                            uploaded_files.append(za["name"])
+
                         run["listing"]["etsy_listing_id"] = lid
                         run["listing"]["etsy_draft_url"] = f"https://www.etsy.com/your/shops/me/tools/listings/{lid}"
                         run["status"] = "draft_pushed"
                         store.save_run(run)
-                        return self._json(200, {"outcome": {"mode": "live", "listing_id": lid, "message": "Draft created in Etsy Shop Manager.", "payload": payload}, "run": run})
+                        return self._json(200, {
+                            "outcome": {
+                                "mode": "live",
+                                "listing_id": lid,
+                                "draft_url": run["listing"]["etsy_draft_url"],
+                                "uploaded_images": uploaded_images,
+                                "uploaded_files": uploaded_files,
+                                "message": f"Draft #{lid} created with {len(uploaded_images)} photos & {len(uploaded_files)} ZIP file attached!",
+                            },
+                            "run": run,
+                        })
                     if action == "create-canva":
                         token = os.getenv("CANVA_ACCESS_TOKEN", "")
                         payload = {"design_type": {"type": "custom", "width": 2550, "height": 3300}, "title": f"{run['brief']['title_concept']} ({run['brief']['edition_code']})"}
@@ -1437,9 +1693,18 @@ def make_handler(store: Store, shutdown_event: threading.Event, fingerprint: str
             if path == "/api/niches":
                 remaining = store.clear_niches()
                 return self._json(200, {"cleared": True, "niches": remaining})
+            if path == "/api/stats":
+                remaining = store.clear_stats()
+                return self._json(200, {"cleared": True, "stats": remaining})
             if path == "/api/settings/models":
                 clear_env_keys(["OPENROUTER_API_KEY"])
                 return self._json(200, {"cleared": True, "models": ai_router.get_model_config()})
+            m_st = re.match(r"^/api/stats/([^/]+)$", path)
+            if m_st:
+                removed, remaining = store.delete_stat(m_st.group(1))
+                if not removed:
+                    return self._json(404, {"error": "Stat record not found."})
+                return self._json(200, {"deleted": m_st.group(1), "stats": remaining})
             m = re.match(r"^/api/niches/([^/]+)$", path)
             if m:
                 removed, remaining = store.delete_niche(m.group(1))
