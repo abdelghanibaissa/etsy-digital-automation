@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier — Etsy Digital Press</title>
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    (function () {
+      var saved = localStorage.getItem('atelier-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div class="shell">
+    <!-- Left Studio Navigation Rail -->
+    <aside class="rail">
+      <div class="brand">
+        <div class="brand-mark">A</div>
+        <div class="brand-text">
+          <div class="brand-name">Atelier</div>
+          <div class="brand-sub">Etsy Digital Press</div>
+        </div>
+        <button class="theme-toggle" id="btn-theme-toggle" type="button" title="Toggle Dark / Light theme" aria-label="Toggle theme">Dark</button>
+      </div>
+
+      <nav class="nav" aria-label="Workspace sections">
+        <button class="nav-item active" data-view="research">
+          <span class="nav-idx">01</span>
+          <span class="nav-label">Research Desk</span>
+          <span class="nav-count" id="nav-niche-count">0</span>
+        </button>
+        <button class="nav-item" data-view="workbench">
+          <span class="nav-idx">02</span>
+          <span class="nav-label">Design Press</span>
+        </button>
+        <button class="nav-item" data-view="review">
+          <span class="nav-idx">03</span>
+          <span class="nav-label">Review &amp; Etsy</span>
+          <span class="nav-count" id="nav-run-count">0</span>
+        </button>
+      </nav>
+
+      <div class="rail-spacer"></div>
+
+      <section class="status-ledger" aria-label="System connections">
+        <div class="ledger-heading">OpenRouter &amp; APIs</div>
+        <div class="ledger-row">
+          <span>OpenRouter Key</span>
+          <span class="dot-label" id="status-openrouter"><i class="dot muted"></i>Add Key</span>
+        </div>
+        <div class="ledger-row">
+          <span>Niches / SEO</span>
+          <span class="mono-meta" id="label-niche-model">deepseek-chat</span>
+        </div>
+        <div class="ledger-row">
+          <span>Copywriting</span>
+          <span class="mono-meta" id="label-copy-model">claude-sonnet-5.5</span>
+        </div>
+        <div class="ledger-row">
+          <span>Artwork / Img</span>
+          <span class="mono-meta" id="label-image-model">gemini-image</span>
+        </div>
+        <div class="ledger-row">
+          <span>Etsy API v3</span>
+          <span class="dot-label" id="status-etsy"><i class="dot muted"></i>Dry-Run</span>
+        </div>
+        <div class="ledger-row">
+          <span>Canva API</span>
+          <span class="dot-label" id="status-canva"><i class="dot muted"></i>Dry-Run</span>
+        </div>
+        <button class="btn-link" id="btn-open-models">OpenRouter Key &amp; Models →</button>
+        <button class="btn-link" id="btn-etsy-connect">Etsy OAuth Setup →</button>
+        <button class="btn-link" id="btn-quit-app" style="color:var(--muted);margin-top:8px">Quit Atelier</button>
+      </section>
+    </aside>
+
+    <!-- Main Editorial Canvas -->
+    <main class="canvas">
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <!-- VIEW 01: RESEARCH DESK -->
+      <section class="view active" id="view-research">
+        <header class="view-header">
+          <div>
+            <div class="eyebrow">01 / Niche Intelligence</div>
+            <h1>Research Desk</h1>
+            <p class="lead">Evaluate buyer demand, listing saturation, and price margin before opening the press.</p>
+          </div>
+          <div class="header-actions">
+            <label class="new-shop-toggle" title="Prioritize low-competition (<5,000 listings) utility micro-niches ideal for 0-review shops">
+              <input type="checkbox" id="chk-new-shop-mode" checked />
+              <span>0-Review New Shop Mode</span>
+            </label>
+            <button class="btn-secondary" id="btn-toggle-csv">Import eRank / EverBee CSV</button>
+          </div>
+        </header>
+
+        <!-- 2-Minute New-Shop Validation Guide -->
+        <div class="guide-banner" id="new-shop-banner">
+          <div class="guide-title">0-Review Validation Rule</div>
+          <div class="guide-items">
+            <span><strong>1.</strong> Target &lt; 5,000 listings</span>
+            <span><strong>2.</strong> Price $8.50–$20 utility templates</span>
+            <span><strong>3.</strong> Click <em>Verify ↗</em> → confirm 2+ listings show "In 20+ carts" &amp; smaller shops on Page 1</span>
+          </div>
+        </div>
+
+        <!-- Recommended Next Upload Card -->
+        <div class="next-upload-card hidden" id="next-upload-card">
+          <div class="next-upload-main">
+            <div class="next-upload-eyebrow" id="next-upload-eyebrow">NEXT UPLOAD SUGGESTION</div>
+            <div class="next-upload-title" id="next-upload-title"></div>
+            <p class="next-upload-reason" id="next-upload-reason"></p>
+            <div class="next-upload-stats" id="next-upload-stats"></div>
+          </div>
+          <div class="next-upload-actions">
+            <button class="btn-primary" id="btn-next-press" type="button">Press This Next →</button>
+            <button class="btn-secondary" id="btn-next-forecast" type="button">Expected Sales (DeepSeek)</button>
+            <button class="btn-secondary" id="btn-next-verify" type="button">Verify on Etsy ↗</button>
+            <button class="btn-ghost" id="btn-next-cycle" type="button">Show Another</button>
+          </div>
+        </div>
+
+        <!-- Live Keyword Research Bar -->
+        <form class="research-bar" id="form-research">
+          <div class="field grow">
+            <label for="research-keyword">Search or score a niche keyword</label>
+            <input id="research-keyword" type="text" placeholder="e.g., minimalist budget tracker spreadsheet, adhd chore chart pdf..." required />
+          </div>
+          <div class="field">
+            <label for="research-type">Format</label>
+            <select id="research-type">
+              <option value="">Auto-detect</option>
+              <option value="printable_planner">Printable Planner</option>
+              <option value="wall_art">Gallery Wall Art</option>
+              <option value="spreadsheet">Spreadsheet Workbook</option>
+              <option value="canva_template">Canva Template</option>
+            </select>
+          </div>
+          <button type="submit" class="btn-secondary">Score Keyword</button>
+          <button type="button" class="btn-primary" id="btn-brainstorm-niches">Brainstorm 5 Ideas (DeepSeek)</button>
+        </form>
+
+        <!-- Collapsible CSV Importer -->
+        <div class="drawer hidden" id="csv-drawer">
+          <div class="drawer-head">
+            <div>
+              <strong>Import Research CSV</strong>
+              <span class="muted-inline">Supports headers: keyword, searches, competition, price, type</span>
+            </div>
+            <button class="btn-ghost" id="btn-close-csv" type="button">Close</button>
+          </div>
+          <textarea id="csv-input" rows="5" placeholder="Keyword,Searches,Competition,Price,Type&#10;minimalist habit tracker pdf,14200,7400,6.50,planner&#10;freelance bookkeeping spreadsheet,18900,8200,15.90,spreadsheet"></textarea>
+          <div class="drawer-foot">
+            <button class="btn-secondary" id="btn-load-sample-csv" type="button">Insert Sample Rows</button>
+            <button class="btn-primary" id="btn-submit-csv" type="button">Import &amp; Score Rows</button>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="filter-strip">
+          <div class="segmented" id="niche-filter">
+            <button class="seg active" data-type="all">All Formats</button>
+            <button class="seg" data-type="printable_planner">Planners</button>
+            <button class="seg" data-type="wall_art">Wall Art</button>
+            <button class="seg" data-type="spreadsheet">Spreadsheets</button>
+            <button class="seg" data-type="canva_template">Canva</button>
+          </div>
+          <div class="header-actions">
+            <div class="mono-meta" id="niche-summary-meta">Ranked by composite opportunity score</div>
+            <button class="btn-ghost" id="btn-clear-niches" type="button">Clear All</button>
+          </div>
+        </div>
+
+        <!-- Editorial Niche Ledger Table -->
+        <div class="ledger-table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Niche &amp; Audience</th>
+                <th>Format</th>
+                <th class="num">Est. Searches</th>
+                <th class="num">Listings</th>
+                <th class="num">Avg Price</th>
+                <th>0-Review Fit</th>
+                <th class="num">Est. Mo 3 Net</th>
+                <th class="num">Score</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="niche-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW 02: DESIGN WORKBENCH -->
+      <section class="view" id="view-workbench">
+        <header class="view-header">
+          <div>
+            <div class="eyebrow">02 / Digital Pressroom</div>
+            <h1>Design Press</h1>
+            <p class="lead">Compose print-ready vector PDFs, live-formula workbooks, studio mockups, and Etsy download ZIPs.</p>
+          </div>
+        </header>
+
+        <div class="workbench-grid">
+          <!-- Left Spec Sheet -->
+          <form class="spec-sheet" id="form-generate">
+            <div class="sheet-section">
+              <label for="wb-niche-select">Source Niche</label>
+              <select id="wb-niche-select"></select>
+            </div>
+
+            <div class="sheet-section">
+              <label for="wb-title">Edition Title (printed on cover &amp; headers)</label>
+              <input id="wb-title" type="text" placeholder="Leave blank to use niche title" />
+            </div>
+
+            <div class="sheet-section">
+              <label for="wb-type">Product Format</label>
+              <select id="wb-type">
+                <option value="printable_planner">4-Page Printable Bundle (US Letter + A4 Vector PDFs)</option>
+                <option value="spreadsheet">5-Tab Live-Formula Workbook (.XLSX + Quick-Start PDF)</option>
+                <option value="wall_art">3-Plate Gallery Wall Art Triptych (2:3, 3:4, 4:5, A4)</option>
+                <option value="canva_template">Canva Template Suite (Clickable Link PDF + 4-Page Proofs)</option>
+              </select>
+            </div>
+
+            <div class="sheet-section">
+              <label for="wb-canva-url">Canva Template Share Link (optional — embeds clickable PDF button)</label>
+              <input id="wb-canva-url" type="text" placeholder="https://www.canva.com/design/.../view?mode=preview" />
+            </div>
+
+            <div class="sheet-section">
+              <label class="inline-check">
+                <input type="checkbox" id="wb-ai-blueprint" checked />
+                <span>Use Claude 5.5 to custom-design niche pages &amp; formulas</span>
+              </label>
+            </div>
+
+            <div class="sheet-section">
+              <label>Paper &amp; Ink Stock</label>
+              <div class="swatch-grid" id="palette-grid">
+                <label class="swatch-card active">
+                  <input type="radio" name="palette" value="warm_linen" checked />
+                  <span class="swatch-chips">
+                    <i style="background:#F6F2EA"></i><i style="background:#1E1D1A"></i><i style="background:#9C523B"></i>
+                  </span>
+                  <span class="swatch-name">Warm Linen</span>
+                </label>
+                <label class="swatch-card">
+                  <input type="radio" name="palette" value="forest_sage" />
+                  <span class="swatch-chips">
+                    <i style="background:#F3F5F1"></i><i style="background:#1A2420"></i><i style="background:#2F5D46"></i>
+                  </span>
+                  <span class="swatch-name">Forest Sage</span>
+                </label>
+                <label class="swatch-card">
+                  <input type="radio" name="palette" value="terracotta_clay" />
+                  <span class="swatch-chips">
+                    <i style="background:#F7EFE8"></i><i style="background:#261B17"></i><i style="background:#B84A2E"></i>
+                  </span>
+                  <span class="swatch-name">Terracotta Clay</span>
+                </label>
+                <label class="swatch-card">
+                  <input type="radio" name="palette" value="charcoal_editorial" />
+                  <span class="swatch-chips">
+                    <i style="background:#F4F3F0"></i><i style="background:#141414"></i><i style="background:#3C4650"></i>
+                  </span>
+                  <span class="swatch-name">Charcoal Editorial</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="sheet-actions">
+              <button type="submit" class="btn-primary full" id="btn-generate">Generate Edition &amp; Mockups</button>
+              <p class="helper-note">Generates crisp vector PDFs, studio mockups, ZIP archive, and a draft Etsy listing ready for your inspection.</p>
+            </div>
+          </form>
+
+          <!-- Right Proof Table -->
+          <div class="proof-stage">
+            <div class="proof-empty" id="proof-empty">
+              <div class="proof-frame-outline">
+                <span class="mono-meta">PRESS PROOF STAGE</span>
+                <p>Select a niche and paper stock on the left, then click <strong>Generate Edition &amp; Mockups</strong> to inspect your print-ready bundle here.</p>
+              </div>
+            </div>
+
+            <div class="proof-loaded hidden" id="proof-loaded">
+              <div class="proof-topbar">
+                <div>
+                  <span class="mono-tag" id="proof-edition-code">AT-0000</span>
+                  <h2 id="proof-title">Edition Preview</h2>
+                </div>
+                <div class="editor-bar-actions">
+                  <button class="btn-secondary" id="btn-wb-open-folder" type="button">Open Folder</button>
+                  <button class="btn-danger-ghost" id="btn-wb-delete-run" type="button">Delete Edition</button>
+                  <button class="btn-primary" id="btn-open-in-review" type="button">Open in Review Desk →</button>
+                </div>
+              </div>
+
+              <div class="mockup-viewport">
+                <img id="proof-main-img" alt="Generated Etsy listing mockup preview" />
+              </div>
+
+              <div class="thumb-strip" id="proof-thumbs"></div>
+
+              <div class="deliverables-box">
+                <div class="box-title">Generated Files</div>
+                <ul class="file-list" id="proof-files"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 03: REVIEW & ETSY PUBLISHER -->
+      <section class="view" id="view-review">
+        <header class="view-header">
+          <div>
+            <div class="eyebrow">03 / Quality Gate &amp; Publishing</div>
+            <h1>Review &amp; Etsy Desk</h1>
+            <p class="lead">Inspect every mockup, refine Etsy SEO titles and tags, and push approved drafts to Shop Manager.</p>
+          </div>
+        </header>
+
+        <div class="review-grid">
+          <!-- Left Queue List -->
+          <aside class="queue-column">
+            <div class="col-heading">Generated Editions</div>
+            <div id="queue-list" class="queue-list"></div>
+          </aside>
+
+          <!-- Right Listing Editor -->
+          <div class="editor-column">
+            <div class="editor-empty" id="editor-empty">
+              <p>No edition selected yet. Generate an edition in the <strong>Design Press</strong> first.</p>
+            </div>
+
+            <div class="editor-loaded hidden" id="editor-loaded">
+              <div class="editor-bar">
+                <div>
+                  <span class="status-pill" id="ed-status">Pending Review</span>
+                  <span class="mono-meta" id="ed-run-id"></span>
+                </div>
+                <div class="editor-bar-actions">
+                  <button class="btn-secondary" id="btn-ed-open-folder" type="button">Open Folder</button>
+                  <button class="btn-danger-ghost" id="btn-delete-run" type="button">Delete Edition</button>
+                  <button class="btn-ghost" id="btn-reject-run" type="button">Reject</button>
+                  <button class="btn-sage" id="btn-approve-run" type="button">Approve Edition</button>
+                </div>
+              </div>
+
+              <!-- Visual Proof Strip -->
+              <div class="review-gallery" id="ed-gallery"></div>
+
+              <!-- SEO & Listing Form -->
+              <form id="form-listing" class="listing-form">
+                <div class="field">
+                  <div class="label-row">
+                    <label for="ed-title">Etsy Listing Title</label>
+                    <span style="display:inline-flex;align-items:center;gap:10px">
+                      <span class="mono-counter" id="ed-title-count">0 / 140</span>
+                      <button type="button" class="btn-table" id="btn-copy-title">Copy Title</button>
+                    </span>
+                  </div>
+                  <input id="ed-title" type="text" maxlength="140" required />
+                </div>
+
+                <div class="form-row-two">
+                  <div class="field">
+                    <label for="ed-price">Price (USD)</label>
+                    <input id="ed-price" type="number" step="0.01" min="0.20" required />
+                    <span class="mono-meta" id="ed-margin-hint"></span>
+                  </div>
+                  <div class="field checkbox-field">
+                    <label>
+                      <input id="ed-ai-disclosure" type="checkbox" checked />
+                      <span>Include Etsy transparency / production note</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="label-row">
+                    <label for="ed-tag-input">Etsy Tags (max 13, each ≤ 20 chars)</label>
+                    <span style="display:inline-flex;align-items:center;gap:10px">
+                      <span class="mono-counter" id="ed-tag-count">0 / 13</span>
+                      <button type="button" class="btn-table" id="btn-copy-tags">Copy 13 Tags</button>
+                    </span>
+                  </div>
+                  <div class="tag-editor">
+                    <div class="tag-chips" id="ed-tag-chips"></div>
+                    <input id="ed-tag-input" type="text" maxlength="20" placeholder="Add tag and press Enter..." />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="label-row">
+                    <label for="ed-description">Listing Description</label>
+                    <span style="display:inline-flex;align-items:center;gap:8px">
+                      <button type="button" class="btn-table" id="btn-copy-pin">Copy Pinterest Pin Copy</button>
+                      <button type="button" class="btn-table" id="btn-copy-desc">Copy Description</button>
+                    </span>
+                  </div>
+                  <textarea id="ed-description" rows="9" required></textarea>
+                </div>
+
+                <div class="listing-actions">
+                  <button type="submit" class="btn-secondary">Save Copy</button>
+                  <button type="button" class="btn-secondary" id="btn-ai-rewrite">Rewrite (Claude + DeepSeek)</button>
+                  <button type="button" class="btn-secondary" id="btn-ai-mockup">AI Room Mockup</button>
+                  <button type="button" class="btn-secondary" id="btn-ai-art">AI Artwork</button>
+                  <button type="button" class="btn-secondary" id="btn-create-canva">Canva Doc</button>
+                  <div class="push-group">
+                    <label class="inline-check">
+                      <input type="checkbox" id="ed-dry-run" checked />
+                      <span>Dry-run</span>
+                    </label>
+                    <button type="button" class="btn-primary" id="btn-push-etsy">Push Draft to Etsy</button>
+                  </div>
+                </div>
+              </form>
+
+              <!-- Files & API Output -->
+              <div class="split-foot">
+                <div class="deliverables-box">
+                  <div class="box-title">Bundle Files</div>
+                  <ul class="file-list" id="ed-files"></ul>
+                </div>
+                <div class="deliverables-box">
+                  <div class="box-title">API Response / Payload Inspector</div>
+                  <pre class="code-box" id="ed-api-output">Push a draft or create a Canva doc to inspect the exact API payload here.</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- DeepSeek Expected Sales Forecast Modal -->
+  <div class="modal-backdrop hidden" id="forecast-modal">
+    <div class="modal" style="width:min(640px,94vw)">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow" id="fc-source-label">DEEPSEEK SALES FORECAST</div>
+          <h2 id="fc-title">Expected Selling Projection</h2>
+        </div>
+        <button class="btn-ghost" id="btn-close-forecast" type="button">Close</button>
+      </div>
+      <div class="fc-grid" id="fc-metrics"></div>
+      <p class="fc-summary" id="fc-summary"></p>
+      <div class="fc-box">
+        <div class="box-title">Launch Strategy &amp; Pricing</div>
+        <div id="fc-tip" style="font-size:13.5px;color:var(--ink)"></div>
+      </div>
+      <div class="fc-box" style="margin-top:12px">
+        <div class="box-title">Key Risks to Watch</div>
+        <ul id="fc-risks" class="setup-steps" style="margin:6px 0 0"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- OpenRouter Key & Models Modal -->
+  <div class="modal-backdrop hidden" id="models-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>OpenRouter Key &amp; Model Routing</h2>
+        <button class="btn-ghost" id="btn-close-models" type="button">Close</button>
+      </div>
+      <p class="lead">One <code>OPENROUTER_API_KEY</code> powers all three model tiers. Saved locally to <code>atelier/.env</code>.</p>
+      <form id="form-models" class="listing-form" style="margin-top:14px">
+        <div class="field">
+          <label for="cfg-openrouter-key">OpenRouter API Key</label>
+          <input id="cfg-openrouter-key" type="password" placeholder="sk-or-v1-..." />
+        </div>
+        <div class="field">
+          <label for="cfg-niche-model">Niche Ideation, Scoring &amp; 13-Tag SEO Model</label>
+          <input id="cfg-niche-model" type="text" value="deepseek/deepseek-chat" />
+        </div>
+        <div class="field">
+          <label for="cfg-copy-model">Product Positioning &amp; Human Copy Model</label>
+          <input id="cfg-copy-model" type="text" value="anthropic/claude-sonnet-5.5" />
+        </div>
+        <div class="field">
+          <label for="cfg-image-model">Wall Art Illustrations &amp; Room Mockup Model</label>
+          <input id="cfg-image-model" type="text" value="google/gemini-2.5-flash-image-preview" />
+          <span class="mono-meta">Supports any OpenRouter image model (e.g. google/gemini-2.5-flash-image-preview, openai/gpt-5-image-mini, black-forest-labs/flux.2-pro)</span>
+        </div>
+        <div class="drawer-foot">
+          <button type="button" class="btn-danger-ghost" id="btn-clear-openrouter-key">Delete Saved Key</button>
+          <button type="submit" class="btn-primary">Save OpenRouter Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Etsy OAuth Setup Modal -->
+  <div class="modal-backdrop hidden" id="etsy-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Connect Etsy Shop (Open API v3)</h2>
+        <button class="btn-ghost" id="btn-close-modal" type="button">Close</button>
+      </div>
+      <p class="lead">Atelier always creates listings in <strong>draft</strong> state so you maintain full creative control over your shop.</p>
+      <ol class="setup-steps">
+        <li>Create an app at <code>developers.etsy.com</code> and copy your Keystring into <code>ETSY_API_KEY</code> in <code>.env</code>.</li>
+        <li>Set your Shop ID in <code>ETSY_SHOP_ID</code> and OAuth bearer token in <code>ETSY_ACCESS_TOKEN</code>.</li>
+        <li>Restart Atelier; the left rail indicator will switch from <em>Dry-Run</em> to <em>Connected</em>.</li>
+      </ol>
+      <div class="field">
+        <label>Generated OAuth Authorize URL Template</label>
+        <input type="text" id="modal-oauth-url" readonly />
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

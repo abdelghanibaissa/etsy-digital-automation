@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "etsy-digital-automation"
+version = "0.1.0"
+description = "Automated pipeline for Etsy digital product research, design generation, and draft listing creation."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "python-dotenv>=1.0.0",
+    "pydantic>=2.7.0",
+    "httpx>=0.27.0",
+    "Pillow>=10.3.0",
+    "reportlab>=4.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+etsy-auto = "etsy_automation.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

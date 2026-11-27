@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Environment & secrets
+.env
+**/.env
+.env.*
+!.env.example
+atelier/.env
+*.pem
+*.key
+
+# Rust
+target/
+atelier/target/
+atelier/output/
+atelier/data/
+
+# Generated outputs & local database
+output/*
+!output/.gitkeep
+data/*.db
+data/*.sqlite
